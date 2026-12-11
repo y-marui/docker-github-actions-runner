@@ -43,6 +43,7 @@ live in the dotfiles repository.
 | `Dockerfile` | The runner image |
 | `entrypoint.sh` | Registers the runner on first start, then runs it |
 | `setup.sh` | Host-side install / status / uninstall of runner containers |
+| `docs/runner-operations.md` | `runner-ctl.sh` idle stop / on-demand start and runner removal (Japanese: `runner-operations-jp.md`) |
 | `docs/dev-charter/` | Shared dev-charter (`git subtree`, see below) |
 
 ## Applied Charter Principles
