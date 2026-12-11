@@ -1,3 +1,6 @@
+---
+description: "AI context for the Docker image of a Linux self-hosted GitHub Actions runner and its setup.sh. Covers the reading order, project overview, applied charter principles, project-specific rules, AI tool assignments and prohibited actions"
+---
 ## Reference Order
 
 AI reads the following in order at the start of a task:
