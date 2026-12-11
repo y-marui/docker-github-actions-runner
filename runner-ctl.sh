@@ -22,7 +22,7 @@
 #   RUNNER_CTL_STATE_DIR    状態とキャッシュの置き場（既定: ~/.local/state/runner-ctl）
 #   RUNNER_LABEL            このホストの runner のラベル（setup.sh と同じ。既定: linux-sh）
 #
-# 方針と条件は README の "Idle stop and on-demand start" を参照する。トークンは引数に出さない
+# 方針と条件は docs/runner-operations.md の "Idle stop and on-demand start" を参照する。トークンは引数に出さない
 # （curl のヘッダーファイルで渡す）。
 
 set -euo pipefail

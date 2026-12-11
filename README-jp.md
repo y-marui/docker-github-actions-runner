@@ -73,7 +73,7 @@ runner は同時に 1 ジョブしか処理しないので、リポジトリの�
 RUNNER_REPLICAS=3 bash setup.sh install OWNER/REPO
 ~~~
 
-1 つ目のコンテナは従来どおり `ar-<repo>`、2 つ目以降は `ar-<repo>-2`、`ar-<repo>-3`（runner 名も同じ接尾辞）で、volume は別々になる。`install` は既にあるコンテナをスキップするので、導入済みのリポジトリで数を増やすと、足りない分だけ追加される。`status` と `uninstall` は全レプリカが対象。`runner-ctl.sh`(下記 "Idle stop and on-demand start")は、アイドルのコンテナを止め、ジョブが溜まったときに起動する。主ホストでは `ar-<repo>` を常時起動のままにして、追加レプリカだけを管理させることもできる。末尾が `-<数字>` のリポジトリ名（`foo` をレプリカ付きにすると `foo-2` と名前が衝突する）は避ける。
+1 つ目のコンテナは従来どおり `ar-<repo>`、2 つ目以降は `ar-<repo>-2`、`ar-<repo>-3`（runner 名も同じ接尾辞）で、volume は別々になる。`install` は既にあるコンテナをスキップするので、導入済みのリポジトリで数を増やすと、足りない分だけ追加される。`status` と `uninstall` は全レプリカが対象。`runner-ctl.sh`（[Idle stop and on-demand start](docs/runner-operations-jp.md#idle-stop-and-on-demand-start)）は、アイドルのコンテナを止め、ジョブが溜まったときに起動する。主ホストでは `ar-<repo>` を常時起動のままにして、追加レプリカだけを管理させることもできる。末尾が `-<数字>` のリポジトリ名（`foo` をレプリカ付きにすると `foo-2` と名前が衝突する）は避ける。
 
 ## Usage
 
@@ -117,71 +117,11 @@ runner 本体の共有前に作った volume には本体の完全なコピー�
 
 ## Idle stop and on-demand start
 
-任意。常時稼働の主ホストと、小さな副ホスト（Raspberry Pi など）が同じリポジトリを登録していると、GitHub は同じラベルの空いている runner のどれかにジョブを渡す。そのため副ホストにもジョブがランダムに流れ、どのコンテナもリスナーを常時動かしてしまう。`runner-ctl.sh` は副ホストを静かに保つ。主ホストでは `RUNNER_CTL_KEEP_PRIMARY=1` にする。各リポジトリの 1 つ目（`ar-<repo>`）は常時起動のままで、追加レプリカ（`RUNNER_REPLICAS` による `ar-<repo>-2` 以降）だけを、アイドルで止め、ジョブが溜まったときに起動する。
-
-- **停止**: `RUNNER_CTL_IDLE_MINUTES` の間ジョブのない `ar-*` コンテナを `docker stop -t 30` で止める。コンテナは削除しない（登録は volume に残る）。
-- **起動**: 停止中のコンテナは、そのリポジトリでこのホストが実行できるジョブ（ラベルが `self-hosted`・`linux`・アーキテクチャ・`RUNNER_LABEL` に収まるもの）が `RUNNER_CTL_START_DELAY` 秒以上キューに残ったときに起動する。動かすコンテナは `RUNNER_CTL_MAX_RUNNING` 個まで。待っているジョブ 1 件につき停止中のコンテナを 1 つ起動するので、1 件のジョブで全レプリカが起きることはない。
-- **保活**: GitHub は、14 日間接続のない非 ephemeral の runner の登録を自動で削除する。`RUNNER_CTL_KEEPALIVE_DAYS`（既定 7）日停止したままのコンテナは、ジョブがなくても、古いものから `RUNNER_CTL_MAX_RUNNING` の範囲で起動する。そのあとはアイドル停止でまた止まる。最後の接続は、コンテナの最終停止時刻（一度も動いていなければ作成時刻）で代用するので、状態ファイルは要らない。
-- **優先順位**: ホストごとに `RUNNER_CTL_START_DELAY` を変える（例: 60 秒と 120 秒。主ホストの追加レプリカは数秒）。起動の判断は tick のときだけなので、タイマーの間隔より短い遅延は意味がない。ジョブは主ホストがすぐ取り、次に遅延の短い副ホスト、誰も取らなかったときだけ他の副ホストが起動する。
-
-対象は、指定したリポジトリの `ar-*` コンテナだけ。キューの確認は条件付きリクエストで行う（`304` はレート制限に数えられない）。
-
-~~~sh
-sudo apt-get install -y jq curl                  # docker は入っている前提
-mkdir -p ~/.config/runner-ctl
-cp systemd/runner-ctl.env.example ~/.config/runner-ctl/env     # パスと数値を編集する
-printf '%s\n' OWNER/REPO ... > ~/.config/runner-ctl/repos     # このホストのリポジトリ
-install -m 600 /dev/null ~/.config/runner-ctl/token            # 作ったファイルにトークンを貼る
-bash runner-ctl.sh status
-bash runner-ctl.sh tick --dry-run                              # 何をするかだけ表示する
-~~~
-
-トークンは、対象のリポジトリに *Actions* の読み取り権限だけを付けた fine-grained personal access token。トークン、リポジトリ一覧、env ファイルはリポジトリの外に置く。1 分ごとに動かすには、`systemd/runner-ctl.service` と `systemd/runner-ctl.timer` を `~/.config/systemd/user/` にコピーし、service のパスを直してから次を実行する。
-
-~~~sh
-systemctl --user daemon-reload && systemctl --user enable --now runner-ctl.timer
-loginctl enable-linger "$USER"                    # ログインしなくてもタイマーを動かし続ける
-~~~
-
-| 変数 | 既定値 | 意味 |
-|---|---|---|
-| `RUNNER_CTL_REPOS_FILE` / `RUNNER_CTL_REPOS` | 必須 | リポジトリ（`OWNER/REPO`）。ファイルは 1 行に 1 つ、変数は空白区切り |
-| `RUNNER_CTL_TOKEN_FILE` | 必須 | トークンのファイル（権限 600） |
-| `RUNNER_CTL_IDLE_MINUTES` | `15` | アイドルがこの分数続いたら止める |
-| `RUNNER_CTL_START_DELAY` | `60` | この秒数以上キューに残ったジョブのときに起動する |
-| `RUNNER_CTL_MAX_RUNNING` | `4` | このスクリプトが管理するコンテナの同時起動数の上限 |
-| `RUNNER_CTL_KEEPALIVE_DAYS` | `7` | この日数停止したままのコンテナを、ジョブがなくても起動する（`0` で無効） |
-| `RUNNER_CTL_KEEP_PRIMARY` | `0` | `1` で `ar-<repo>`（1 つ目）に触れない。主ホスト用 |
-| `RUNNER_CTL_STATE_DIR` | `~/.local/state/runner-ctl` | 状態と API のキャッシュ |
-| `RUNNER_LABEL` | `linux-sh` | このホストの runner のラベル（`setup.sh` と同じ） |
-
-停止中の runner はオフラインなので、ジョブはその起動を待つ。通常の停止の後なら、起動から数秒でオンラインに戻る（クラッシュや強制終了の場合は、上の "A session for this runner already exists" を参照）。
-
-### Tuning the delays
-
-GitHub は、キューに入ったジョブを、同じラベルの空いている runner のどれかに渡し、どれになるかは指定できない。特定のホストを優先する唯一の方法は、ほかのホストの起動を遅らせること。実測例（1 回 11 ジョブのリポジトリ 1 つ、amd64 の主ホストにレプリカ 4、溢れ用に Raspberry Pi 2 台）:
-
-- Pi の起動遅延が 60 秒だと、主ホストなら約 35 秒で終わるジョブを Pi が取り、206 秒かかった。Pi はアイドル停止までオンラインのままで、次のジョブも取った。全体は約 100 秒のところ 496 秒になった。
-- Pi の遅延を 240 秒、アイドル停止を 5 分にすると、全ジョブが主ホストで処理され、全体は 89〜101 秒になった。
-
-そのため、遅いホストの遅延は、速いホストの追加レプリカのコールドスタート（タイマー 20 秒で約 20〜60 秒）より十分長く、アイドル停止は短くする。主ホストの追加レプリカは、遅延を短く（数秒）、アイドル停止を長め（約 10 分。アイドルの runner は約 90MiB）にして、連続する push に対して温めておく。コールドスタートは最初のジョブに約 15〜60 秒を足す。タイマーは、副ホストより主ホストで短い間隔（例: 20 秒）にする。
+任意。`runner-ctl.sh` が、アイドルの `ar-*` コンテナを止め、ジョブが溜まったときに起動する。常時稼働の主ホストのジョブを、小さな副ホスト（Raspberry Pi など）が取らないようにするための仕組み。主ホストでは `RUNNER_CTL_KEEP_PRIMARY=1` にして `ar-<repo>` を常時起動のままにし、追加レプリカだけを管理させる。`jq`・`curl` と、*Actions* の読み取り専用トークンが要り、systemd のユーザータイマーで動かす。方針（停止・起動・保活・優先順位）、手順、変数、遅延の調整は [docs/runner-operations-jp.md](docs/runner-operations-jp.md#idle-stop-and-on-demand-start) にある。
 
 ## Removing a runner
 
-~~~sh
-bash setup.sh uninstall OWNER/REPO
-~~~
-
-全レプリカについて、GitHub 側の登録を解除し（停止中のコンテナは先に起動する）、コンテナを停止・削除して、volume も削除する。リポジトリの追加レプリカだけを外すときは、`ar-<repo>` を残して 1 つずつ手で解除する。
-
-~~~sh
-token=$(gh api -X POST repos/OWNER/REPO/actions/runners/remove-token --jq .token)
-docker start ar-<repo>-2 && sleep 3
-docker exec ar-<repo>-2 ./config.sh remove --token "$token"
-docker stop -t 30 ar-<repo>-2 && docker rm ar-<repo>-2 && docker volume rm ar-<repo>-2
-~~~
-
-`runner-ctl` を止めるだけでも害はない。停止したままの追加レプリカは、14 日後に GitHub 側で登録が自動削除される。
+`bash setup.sh uninstall OWNER/REPO` で、全レプリカの GitHub 側の登録を解除し、コンテナと volume を削除する。追加レプリカだけを外す手順などは [docs/runner-operations-jp.md](docs/runner-operations-jp.md#removing-a-runner) を参照。
 
 ## Publishing
 
