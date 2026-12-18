@@ -68,11 +68,12 @@ COPY --from=swiftlint /swiftlint-compat/ /usr/local/lib/swiftlint/
 RUN echo /usr/local/lib/swiftlint > /etc/ld.so.conf.d/swiftlint.conf && ldconfig
 ENV LINUX_SOURCEKIT_LIB_PATH=/usr/local/lib/swiftlint
 
-# Non-root user without sudo.
+# Non-root user without sudo. .cache/pre-commit exists (runner-owned) so the per-container volume
+# mounted there (setup.sh) is created writable; without it the volume would be root-owned.
 RUN useradd -m -d /runner -s /bin/bash runner \
  && echo "runner:100000:65536" > /etc/subuid \
  && echo "runner:100000:65536" > /etc/subgid \
- && mkdir -p /runner/actions-runner /runner/.cache /runner/.config/containers \
+ && mkdir -p /runner/actions-runner /runner/.cache/pre-commit /runner/.config/containers \
  && chown -R runner:runner /runner
 COPY --chown=runner:runner podman/containers.conf podman/storage.conf /runner/.config/containers/
 

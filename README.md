@@ -68,7 +68,9 @@ bash setup.sh status OWNER/REPO...
 Runners are registered per repository (a personal account has no account-level runners). Each
 container is named `ar-<repo>` and keeps its registration in the Docker volume `ar-<repo>`.
 The volume holds only the registration and the job workspace; the runner itself is the one in the
-image, so 24 runners on a host do not need 24 copies of it (~450 MB each).
+image, so 24 runners on a host do not need 24 copies of it (~450 MB each). The pre-commit cache
+(`~/.cache/pre-commit`) is a second per-container volume, `ar-<repo>-pre-commit`, so concurrent jobs
+on different runners do not race on it; the rest of `~/.cache` is the shared `ar-cache`.
 Workflows select the runner with `runs-on: [self-hosted, linux-sh]`.
 
 Environment variables for `setup.sh`:

@@ -52,7 +52,7 @@ bash setup.sh install OWNER/REPO...      # --dry-run で内容だけ確認でき
 bash setup.sh status OWNER/REPO...
 ~~~
 
-runner はリポジトリ単位で登録する(個人アカウントにはアカウント単位の runner がないため)。コンテナ名は `ar-<repo>`、登録状態は Docker volume `ar-<repo>` に保存する。volume に入るのは登録情報とジョブの作業領域だけで、runner 本体はイメージのものを共有する(1 ホストに 24 個立てても、本体 約450MB が 24 個にはならない)。ワークフローは `runs-on: [self-hosted, linux-sh]` で選ぶ。
+runner はリポジトリ単位で登録する(個人アカウントにはアカウント単位の runner がないため)。コンテナ名は `ar-<repo>`、登録状態は Docker volume `ar-<repo>` に保存する。volume に入るのは登録情報とジョブの作業領域だけで、runner 本体はイメージのものを共有する(1 ホストに 24 個立てても、本体 約450MB が 24 個にはならない)。pre-commit のキャッシュ（`~/.cache/pre-commit`）だけはコンテナごとの volume `ar-<repo>-pre-commit` にして、別 runner の同時ジョブが競合しないようにする（`~/.cache` のそれ以外は共有の `ar-cache`）。ワークフローは `runs-on: [self-hosted, linux-sh]` で選ぶ。
 
 `setup.sh` の環境変数:
 

@@ -125,8 +125,8 @@ install_one() {
     -e "RUNNER_LABELS=${labels}"
     -v "${cname}:/runner/actions-runner"
     -v "${CACHE_VOLUME}:/runner/.cache"
-    # pre-commit/action キャッシュ先は ~/.cache/pre-commit 固定のため、共有 ar-cache の中で
-    # コンテナごとの volume を重ねてマウントし、同時ジョブの競合（Text file busy）を避ける
+    # pre-commit/action always caches in ~/.cache/pre-commit; a per-container volume over the shared
+    # ar-cache avoids concurrent jobs racing on it (Text file busy)
     -v "${cname}-pre-commit:/runner/.cache/pre-commit")
   if [[ "${RUNNER_PODMAN:-0}" == "1" ]]; then
     # rootless podman needs user namespaces, mounts and pivot_root, which Docker's default
