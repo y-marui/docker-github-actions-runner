@@ -124,7 +124,10 @@ install_one() {
     -e "RUNNER_NAME=${name}"
     -e "RUNNER_LABELS=${labels}"
     -v "${cname}:/runner/actions-runner"
-    -v "${CACHE_VOLUME}:/runner/.cache")
+    -v "${CACHE_VOLUME}:/runner/.cache"
+    # pre-commit/action always caches in ~/.cache/pre-commit; a per-container volume over the shared
+    # ar-cache avoids concurrent jobs racing on it (Text file busy)
+    -v "${cname}-pre-commit:/runner/.cache/pre-commit")
   if [[ "${RUNNER_PODMAN:-0}" == "1" ]]; then
     # rootless podman needs user namespaces, mounts and pivot_root, which Docker's default
     # capabilities and seccomp/AppArmor profiles block. Only runners installed with this option get the looser profile.
@@ -165,7 +168,7 @@ cmd_uninstall() {
       if [[ "${DRY_RUN}" -eq 1 ]]; then
         log "+ gh api -X POST repos/${repo}/actions/runners/remove-token"
         log "+ docker exec ${cname} ./config.sh remove --token <token>"
-        log "+ docker stop -t 30 ${cname}; docker rm ${cname}; docker volume rm ${cname}"
+        log "+ docker stop -t 30 ${cname}; docker rm ${cname}; docker volume rm ${cname} ${cname}-pre-commit"
         continue
       fi
       rm="$(ghc api -X POST "repos/${repo}/actions/runners/remove-token" --jq .token)"
@@ -178,6 +181,7 @@ cmd_uninstall() {
       docker stop -t 30 "${cname}" >/dev/null
       docker rm "${cname}" >/dev/null
       docker volume rm "${cname}" >/dev/null
+      docker volume rm "${cname}-pre-commit" >/dev/null 2>&1 || true
       log "削除しました: ${cname}"
     done < <(existing_containers "${repo}")
     [[ "${found}" -eq 1 ]] || log "コンテナ $(container_name "${repo}") はありません"

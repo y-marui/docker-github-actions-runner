@@ -108,7 +108,7 @@ repository, deregister each one by hand and keep `ar-<repo>`:
 token=$(gh api -X POST repos/OWNER/REPO/actions/runners/remove-token --jq .token)
 docker start ar-<repo>-2 && sleep 3
 docker exec ar-<repo>-2 ./config.sh remove --token "$token"
-docker stop -t 30 ar-<repo>-2 && docker rm ar-<repo>-2 && docker volume rm ar-<repo>-2
+docker stop -t 30 ar-<repo>-2 && docker rm ar-<repo>-2 && docker volume rm ar-<repo>-2 ar-<repo>-2-pre-commit
 ~~~
 
 If you only stop `runner-ctl` instead, the stopped extras are harmless; GitHub deletes their
