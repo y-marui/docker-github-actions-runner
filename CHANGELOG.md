@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Each runner container mounts its own `ar-<repo>-pre-commit` volume at `/runner/.cache/pre-commit` (inside the
+  shared `ar-cache`), so concurrent jobs on different runners no longer race on the pre-commit cache
+  (`Text file busy` when many PRs were marked ready at once, #44). Existing containers get it when re-created.
+
 - A job-started hook writes `pythonLocation` (OS release, Python version, architecture) to `GITHUB_ENV`, so
   `pre-commit/action` no longer restores a `~/.cache/pre-commit` saved by an older image (its
   virtualenvs failed with `libpython3.14.so.1.0: cannot open shared object file`). Replaces the
